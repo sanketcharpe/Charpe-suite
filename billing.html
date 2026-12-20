@@ -2395,7 +2395,7 @@ function buildWorkbook(db, helpers){
     ["Bank", db.settings.bank],
     ["IFSC", db.settings.ifsc],
     ["Branch", db.settings.branch],
-    ["Next invoice #", db.settings.prefix + db.settings.next],
+    ["Next invoice #", (window.CBapp && window.CBapp.nextNumber ? window.CBapp.nextNumber() : db.settings.prefix + db.settings.next)],
     ["Clerkage %", db.settings.pct]
   ];
   return buildXlsx([
@@ -2545,10 +2545,27 @@ function amountWords(total){
 }
 
 /* ---------- draft ---------- */
+/* Dec 2026: the next number is worked out from the saved bills themselves, so a device whose
+   counter is behind (or a sync that brought an old counter) can never hand out a used or lower number */
+function lastUsedNo(){
+  var pre = String(db.settings.prefix || ""), top = 0;
+  (db.invoices || []).forEach(function(v){
+    if(!v || v.del) return;
+    var num = String(v.number || "");
+    if(pre && num.indexOf(pre) !== 0) return;
+    var m = num.slice(pre.length).match(/^\s*(\d+)\s*$/); if(m) top = Math.max(top, parseInt(m[1], 10));
+  });
+  return top;
+}
+function nextNumber(){
+  var n = Math.max(parseInt(db.settings.next, 10) || 1, lastUsedNo() + 1);
+  db.settings.next = n;
+  return db.settings.prefix + n;
+}
 function blankDraft(){
   return {
     id:null,
-    number: db.settings.prefix + db.settings.next,
+    number: nextNumber(),
     date: todayISO(),
     due: todayISO(),
     clientId:"",
@@ -3048,7 +3065,7 @@ $("#saved-list").addEventListener("click", function(e){
     draft.id = null; editingId = null;
     draft.carriedFrom = v.number; draft.touched = false; delete draft.sample;
     delete draft.legacy;               /* a copy is a new bill, not the old PDF */
-    draft.number = db.settings.prefix + db.settings.next;
+    draft.number = nextNumber();
     draft.date = todayISO(); draft.due = todayISO(); draft.status = "unpaid";
     fillForm(); go("build"); toast("Copied into a new bill");
   } else if(b.dataset.pay){
@@ -3468,6 +3485,15 @@ $("#save-invoice").addEventListener("click", function(){
       String(clash.billTo || "").split("\n")[0] + ").\n\nChange the number before saving.");
     return;
   }
+  if(!editingId){
+    var pre = String(db.settings.prefix || ""), mm = num.indexOf(pre) === 0 ? num.slice(pre.length).match(/^\s*(\d+)\s*$/) : null, top = lastUsedNo();
+    if(mm && parseInt(mm[1], 10) <= top){
+      var nx = nextNumber();
+      if(confirm(num + " comes before your last bill " + pre + top + ".\n\nSave this bill as " + nx + " instead?\n\n(OK = " + nx + ", Cancel = keep " + num + ")")){
+        num = nx; draft.number = nx; $("#f-number").value = nx; renderSheet();
+      }
+    }
+  }
   var rec;
   if(editingId){
     if(!confirm("Update the saved bill " + num + " with the changes on screen?")) return;
@@ -3487,7 +3513,7 @@ $("#save-invoice").addEventListener("click", function(){
     db.invoices.push(rec);
     var m = num.match(/(\d+)\s*$/);
     if(m && parseInt(m[1],10) >= db.settings.next){ db.settings.next = parseInt(m[1],10) + 1; }
-    toast("Saved " + num + " — the next bill is " + db.settings.prefix + db.settings.next);
+    toast("Saved " + num + " — the next bill is " + nextNumber());
   }
   lastSavedInv = JSON.parse(JSON.stringify(rec));
   if(window.CBlearn) window.CBlearn(rec);
@@ -3495,7 +3521,7 @@ $("#save-invoice").addEventListener("click", function(){
   /* the next bill starts from this one's text */
   var next = JSON.parse(JSON.stringify(rec));
   next.id = null; delete next.legacy; delete next.sample;
-  next.number = db.settings.prefix + db.settings.next;
+  next.number = nextNumber();
   next.date = todayISO(); next.due = todayISO(); next.status = "unpaid"; next.isDraft = true;
   next.carriedFrom = rec.number; next.touched = false;
   draft = next; editingId = null;
@@ -3806,8 +3832,9 @@ function boot(keepView){
     editingId = null;               /* recovered work is always a new bill */
     if(draft.clerkagePct == null) draft.clerkagePct = db.settings.pct;
     /* if that number gained an owner in the meantime, move to the next free one */
-    if(db.invoices.some(function(v){ return v.number === draft.number; }))
-      draft.number = db.settings.prefix + db.settings.next;
+    var rn = String(draft.number || "").match(/(\d+)\s*$/);
+    if(db.invoices.some(function(v){ return v.number === draft.number; }) || (rn && parseInt(rn[1], 10) <= lastUsedNo()))
+      draft.number = nextNumber();
     recovered = rec.at ? new Date(rec.at) : null;
   }
 
@@ -3841,7 +3868,7 @@ window.CBapp = {
   editingId: function(){ return editingId; },
   lastSaved: function(){ return lastSavedInv; },
   draftHasContent: draftHasContent, blankDraft: blankDraft, todayISO: todayISO,
-  esc: esc, uid: uid, fillForm: fillForm,
+  esc: esc, uid: uid, fillForm: fillForm, nextNumber: nextNumber, lastUsedNo: lastUsedNo,
   saveNow: function(){ save(); }
 };
 
@@ -3887,6 +3914,7 @@ function cs2bSet(d,arr){
       if(k==='signature'&&n.sigGone&&String(n.sigAt||'')>String(loc.sigAt||''))return;
       n[k]=loc[k];if(k==='signature'){n.sigAt=loc.sigAt||n.sigAt;delete n.sigGone;}
     });
+    if(loc.next&&(!n.next||+n.next<+loc.next))n.next=loc.next;   /* the counter never goes back */
     db.settings=Object.assign({},DEFAULTS.settings,loc,n);return;}
   db[d.key]=arr;
 }
@@ -4760,7 +4788,7 @@ function pickInvoice(title, cb, hint){
 function copyOf(v, from){
   var d = clone(v);
   d.id = null; delete d.legacy; delete d.sample; delete d.mod; delete d._srv; delete d._dev;
-  d.number = db().settings.prefix + db().settings.next;
+  d.number = window.CBapp.nextNumber();
   d.date = A.todayISO(); d.due = A.todayISO(); d.status = "unpaid"; d.isDraft = true;
   d.carriedFrom = from; d.touched = false;
   return d;
@@ -6169,11 +6197,11 @@ function wire(){
   /* Client finder (Dec 2026): copy a chosen bill into the form, as Copy from a previous invoice does */
   window.CBcopyInvoice = function(v){
     if(!v) return;
-    loadIntoForm(copyOf(v, v.number), "Copied " + v.number + " — change what differs and save as " + db().settings.prefix + db().settings.next);
+    loadIntoForm(copyOf(v, v.number), "Copied " + v.number + " — change what differs and save as " + window.CBapp.nextNumber());
   };
   $("#m5-copyprev").addEventListener("click", function(){
     pickInvoice("Copy from a previous invoice", function(v){
-      loadIntoForm(copyOf(v, v.number), "Copied " + v.number + " — change what differs and save as " + db().settings.prefix + db().settings.next);
+      loadIntoForm(copyOf(v, v.number), "Copied " + v.number + " — change what differs and save as " + window.CBapp.nextNumber());
     }, "The bill you pick fills the form as a starting point. It is saved as a new bill with the next number.");
   });
   $("#m5-samples").addEventListener("change", function(e){

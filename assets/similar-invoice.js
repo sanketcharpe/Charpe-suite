@@ -159,7 +159,7 @@
     $('[data-go]', o).onclick = function () {
       var ps = pairs(), d = clone(v), s = db().settings, nb = val('bt');
       d.id = null; ['legacy', 'sample', 'mod', '_srv', '_dev', 'paid', 'payments', 'receipts', 'savedAt'].forEach(function (k) { delete d[k]; });
-      d.number = s.prefix + s.next; d.date = A.todayISO(); d.due = A.todayISO(); d.status = 'unpaid'; d.isDraft = true;
+      d.number = A.nextNumber ? A.nextNumber() : s.prefix + s.next; d.date = A.todayISO(); d.due = A.todayISO(); d.status = 'unpaid'; d.isDraft = true;
       d.reference = ref.value.trim();
       if (nb) {
         d.billTo = nb;
