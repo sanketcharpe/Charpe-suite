@@ -5811,6 +5811,13 @@ window.CBL = { fromInvoice:letterForInvoice, hooks:[],
     setTimeout(function(){ try{ smartPaste(text); setDirty(true); }catch(e){ console.error(e); } }, 80);
     return true;
   },
+  /* Client finder (Dec 2026): a new general letter laid out like an earlier one (body kept, new date, no number) */
+  startFrom: function(src){
+    if(!src || !okToLeave()) return false;
+    var l = generalLetter(); l.html = src.html || l.html;
+    openLetter(l, "New letter started from " + (src.no ? "No. " + src.no : "an earlier letter") + " — change what differs, then Save letter");
+    return true;
+  },
   /* Letter → case (Dec 2026): addressee, subject and case paragraphs traced from a case */
   applyCase: function(p){
     if(!L || !p) return false;
@@ -6159,6 +6166,11 @@ function wire(){
   $("#inv-getpdf").addEventListener("click", function(){ invoiceAction(A.currentDraft(), "pdf"); });
   $("#inv-getword").addEventListener("click", function(){ invoiceAction(A.currentDraft(), "word"); });
   $("#inv-share").addEventListener("click", function(){ invoiceAction(A.currentDraft(), "share"); });
+  /* Client finder (Dec 2026): copy a chosen bill into the form, as Copy from a previous invoice does */
+  window.CBcopyInvoice = function(v){
+    if(!v) return;
+    loadIntoForm(copyOf(v, v.number), "Copied " + v.number + " — change what differs and save as " + db().settings.prefix + db().settings.next);
+  };
   $("#m5-copyprev").addEventListener("click", function(){
     pickInvoice("Copy from a previous invoice", function(v){
       loadIntoForm(copyOf(v, v.number), "Copied " + v.number + " — change what differs and save as " + db().settings.prefix + db().settings.next);
@@ -6380,6 +6392,9 @@ window.CBm5 = { parseLetter:parseLetter, buildFromParsed:buildFromParsed, letter
 <script src="assets/dd.js"></script>
 <script src="assets/billing-ai.js"></script>
 <script src="assets/letter-case.js"></script>
+<script src="assets/invoice-case.js"></script>
+<script src="assets/client-find.js"></script>
+<script src="assets/similar-invoice.js"></script>
 <script src="assets/bio-lock.js"></script>
 <script>try{CharpeBio({scope:'billing',form:'#lg-form',user:'#lg-user',pass:'#lg-pass',
   ok:function(){var l=document.getElementById('lock');return !!l&&l.classList.contains('off');},

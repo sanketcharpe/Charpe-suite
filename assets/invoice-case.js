@@ -293,6 +293,8 @@
     toast('Filled: ' + did.join(', ') + (zero ? ' — put in the rate where it shows 0' : ' — check the rates and dates'));
   }
 
+  window.CBcaseFind = { search: search, ctit: ctit, byId: caseById, billTo: function (c) { return billTo(c, history(c)); } };
+
   /* ---------------- from the Case Manager: an invoice for a case ---------------- */
   window.CharpeInvoiceCase = function (id) {
     mount(); A.go('build');
