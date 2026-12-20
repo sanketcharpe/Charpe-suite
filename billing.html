@@ -5810,6 +5810,32 @@ window.CBL = { fromInvoice:letterForInvoice, hooks:[],
     openLetter(kind === "invoice" && v ? invoiceLetter(v) : generalLetter(), msg || "Letter prepared — check it, then Save letter");
     setTimeout(function(){ try{ smartPaste(text); setDirty(true); }catch(e){ console.error(e); } }, 80);
     return true;
+  },
+  /* Letter → case (Dec 2026): addressee, subject and case paragraphs traced from a case */
+  applyCase: function(p){
+    if(!L || !p) return false;
+    readEditor(); pushUndo();
+    var d = document.createElement("div"); d.innerHTML = L.html || "";
+    if(p.addr && p.addr.length){
+      var old = $$(".lt-addr", d), h = addrHTML(p.addr);
+      if(old.length){ old[0].insertAdjacentHTML("beforebegin", h); old.forEach(function(n){ n.remove(); }); }
+      else d.insertAdjacentHTML("afterbegin", h);
+    }
+    if(p.subj){
+      var sj = $(".lt-subj", d), sh = subjHTML("Subject:", p.subj);
+      if(sj) sj.outerHTML = sh;
+      else { var la = $$(".lt-addr", d).pop(); if(la) la.insertAdjacentHTML("afterend", sh); else d.insertAdjacentHTML("afterbegin", sh); }
+    }
+    if(p.paras && p.paras.length){
+      $$("[data-case]", d).forEach(function(n){ n.remove(); });
+      $$(".lt-para", d).forEach(function(n){ if(!n.textContent.trim() && !n.querySelector("img")) n.remove(); });
+      var ph = p.paras.map(function(t){ return '<p class="lt-para" data-case="1">' + esc(t) + '</p>'; }).join("");
+      var sal = $(".lt-sal", d);
+      if(sal) sal.insertAdjacentHTML("afterend", ph); else d.insertAdjacentHTML("beforeend", ph);
+    }
+    L.html = d.innerHTML; if(p.caseId) L.caseId = p.caseId;
+    editorMount(); setDirty(true);
+    return true;
   } };
 function newGeneral(){
   if(!okToLeave()) return;
@@ -6353,6 +6379,7 @@ window.CBm5 = { parseLetter:parseLetter, buildFromParsed:buildFromParsed, letter
 <script src="accounts.js"></script>
 <script src="assets/dd.js"></script>
 <script src="assets/billing-ai.js"></script>
+<script src="assets/letter-case.js"></script>
 <script src="assets/shim.js"></script>
 </body>
 </html>

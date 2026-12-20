@@ -51,6 +51,7 @@
       '<button class="btn bbl" data-a="fetch">&#9878; Fetch now from the court</button>' +
       '<button class="btn bo" data-a="ord">Orders (' + n.o + ') &amp; order sheets (' + n.s + ')' + (pend ? ' &middot; ' + pend + ' to download' : '') + '</button>' +
       (c.hist && c.hist.length ? '<button class="btn bo" data-a="hist">History (' + c.hist.length + ')</button>' : '') +
+      '<button class="btn bbl" data-a="letter" title="Open Billing → Letter with this case picked">&#9993; Send letter</button>' +
       '<button class="btn bo" data-a="print">Print</button><button class="btn bo" data-a="all">Show in All Cases</button>' +
       '</div><div id="csfx"></div><div id="cshist" style="display:none" class="cst"><h4>History</h4>' +
       (c.hist || []).slice().reverse().map(function (x) { return '<div class="hiitem"><b>Prev:</b> ' + fd(x.pd) + ' [' + esc(x.ps || '') + '] &rarr; <b>Next:</b> ' + fd(x.nd) + ' [' + esc(x.ns || '') + ']' + (x.note ? '<br><em>' + esc(x.note) + '</em>' : '') + (x.by ? ' <span class="mini">' + esc(x.by) + '</span>' : '') + '</div>'; }).join('') +
@@ -71,9 +72,20 @@
         setTimeout(function () { var r = [].slice.call(document.querySelectorAll('[id="cr-' + id + '"]')).filter(function (x) { return x.offsetParent; })[0]; if (r) { r.classList.add('open'); r.scrollIntoView({ block: 'center' }); } }, 60);
       })();
       else if (a === 'fetch') fetchHere(id);
+      else if (a === 'letter') { close(); sendLetter(id); }
     });
   };
   document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && document.getElementById('csp') && !document.querySelector('#csp input:focus')) close(); });
+
+  /* ✉ Send letter (Dec 2026): Billing's Letter page opens with this case picked */
+  function sendLetter(id) {
+    var h = null;
+    try { h = window.CharpeHost || (window.parent !== window && window.parent.CharpeHost) || null; } catch (e) {}
+    if (h && h.letterCase) { h.letterCase(id); return; }
+    try { sessionStorage.setItem('__charpe_letter_case', id); } catch (e) {}
+    location.href = 'billing.html#lettercase=' + encodeURIComponent(id);
+  }
+  window.csSendLetter = sendLetter;
 
   function fetchHere(id) {
     var c = find(id), box = document.getElementById('csfx'); if (!c || !box) return;

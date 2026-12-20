@@ -106,6 +106,16 @@
       /* A tool telling us its sign-in screen is up (or has gone away). */
       lockState: function (locked) { setLocked(frame, locked); },
       creds: readCreds,
+      /* ✉ Send letter on a case: Billing's Letter page with that case picked (Dec 2026). */
+      letterCase: function (id) {
+        try { sessionStorage.setItem('__charpe_letter_case', id); } catch (e) {}
+        if (!loaded.billing) { loaded.billing = true; frames.billing.src = SRC.billing; }
+        show('billing');
+        try {
+          var bw = frames.billing.contentWindow;
+          if (bw && bw.CharpeLetterCase) { sessionStorage.removeItem('__charpe_letter_case'); bw.CharpeLetterCase(id); }
+        } catch (e) {}
+      },
       /* Jump to Billing with a case's details carried across. */
       billCase: function (c) {
         try { sessionStorage.setItem('__charpe_bill_case', JSON.stringify(c)); } catch (e) {}
