@@ -3689,5 +3689,10 @@ window.addEventListener('storage',function(e){
 <script src="assets/dd.js"></script>
 <script src="assets/ui-cases.js"></script>
 <script src="assets/cap-kbd.js"></script>
+<script src="assets/bio-lock.js"></script>
+<script>try{CharpeBio({scope:'cases',form:'#lform',user:'#luser',pass:'#lpass',
+  ok:function(){var l=document.getElementById('lscr');return !!l&&getComputedStyle(l).display==='none';},
+  submit:function(){login();},
+  toast:function(m){try{toast(m);}catch(e){alert(m);}}});}catch(e){console.error('bio',e);}</script>
 </body>
 </html>

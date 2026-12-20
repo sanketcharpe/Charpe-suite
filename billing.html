@@ -6380,6 +6380,11 @@ window.CBm5 = { parseLetter:parseLetter, buildFromParsed:buildFromParsed, letter
 <script src="assets/dd.js"></script>
 <script src="assets/billing-ai.js"></script>
 <script src="assets/letter-case.js"></script>
+<script src="assets/bio-lock.js"></script>
+<script>try{CharpeBio({scope:'billing',form:'#lg-form',user:'#lg-user',pass:'#lg-pass',
+  ok:function(){var l=document.getElementById('lock');return !!l&&l.classList.contains('off');},
+  submit:function(){var f=document.getElementById('lg-form');if(f.requestSubmit)f.requestSubmit();else document.getElementById('lg-go').click();},
+  toast:function(m){try{CBapp.toast(m);}catch(e){alert(m);}}});}catch(e){console.error('bio',e);}</script>
 <script src="assets/shim.js"></script>
 </body>
 </html>
