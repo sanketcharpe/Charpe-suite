@@ -1043,38 +1043,77 @@ async function inboxPost(body) {
   if (!j.ok) throw new Error(j.error || 'error');
   return j;
 }
-var INBOX = { items: [], at: 0, off: false };
-async function inboxCheck(force) {
-  if (INBOX.off || (!force && Date.now() - INBOX.at < 60000) || !navigator.onLine) return;
+var INBOX = { items: [], at: 0, off: false, state: '', err: '' };
+var inboxBusy = null;
+/* state: '' not checked yet · 'ok' · 'nocfg' address/password missing on this device · 'old' script not updated · 'offline' · 'fail' */
+function inboxCheck(force) {
+  if (inboxBusy) return inboxBusy;
+  if (!force && (INBOX.off || Date.now() - INBOX.at < 60000)) return Promise.resolve();
+  if (!navigator.onLine) { INBOX.state = 'offline'; paintInbox(); return Promise.resolve(); }
   INBOX.at = Date.now();
-  try { INBOX.items = (await inboxPost({ action: 'inbox', kind: 'billing' })).items || []; }
-  catch (e) { if (/unknown action|nocfg/i.test(e.message)) INBOX.off = /unknown action/i.test(e.message); INBOX.items = []; }
-  paintInbox();
+  inboxBusy = inboxPost({ action: 'inbox', kind: 'billing' }).then(function (j) {
+    INBOX.items = j.items || []; INBOX.off = false; INBOX.state = 'ok'; INBOX.err = '';
+  }).catch(function (e) {
+    var m = String(e && e.message || e);
+    INBOX.off = /unknown action/i.test(m); INBOX.items = []; INBOX.err = m;
+    INBOX.state = /nocfg/.test(m) ? 'nocfg' : INBOX.off ? 'old' : 'fail';
+  }).then(function () { inboxBusy = null; paintInbox(); });
+  return inboxBusy;
 }
+/* the button is always there, on the New invoice page and on the Letter page */
 function paintInbox() {
-  var b = $('#ai-inbox'); if (!b) return;
   var n = INBOX.items.length;
-  b.hidden = !n; b.textContent = '📥 From Claude (' + n + ')';
+  $$('.ai-inbox-btn').forEach(function (b) {
+    b.textContent = '📥 From Claude' + (n ? ' (' + n + ')' : '');
+    b.classList.toggle('primary', !!n);
+  });
+}
+function inboxNote() {
+  if (inboxBusy) return '<p style="color:#666">Checking your Claude Inbox…</p>';
+  var t = {
+    nocfg: '<b>This device is not connected yet.</b> In the Case tool open Settings → Official eCourts, fill in the address and password, tap Test connection, then come back and tap Check again.',
+    old: '<b>Your Charpe-ecourts script in Google needs its newer version.</b> Ask Claude for the steps. Till then, use the paste box below.',
+    offline: '<b>No internet.</b> Connect, then tap Check again.',
+    fail: '<b>Could not read the Claude Inbox.</b> ' + esc(INBOX.err) + ' — tap Check again.'
+  }[INBOX.state];
+  if (t) return '<div class="ai-warn">' + t + '</div>';
+  return INBOX.items.length ? '' : '<p style="color:#666">Nothing waiting. Ask Claude for a bill or a letter “in my billing tool” and it will come here.</p>';
 }
 function openInbox() {
-  var o = overlay('From the Claude app', '<div id="ai-ibl"></div>');
+  var o = overlay('Bills and letters from Claude', '<div id="ai-ibl"></div>' +
+    '<div class="ai-row" style="justify-content:flex-start;margin-top:10px"><button class="btn sm" id="ai-ibr">↻ Check again</button></div>' +
+    '<details class="ai-paste" style="margin-top:12px"><summary style="cursor:pointer">Or paste what Claude wrote</summary>' +
+    '<textarea id="ai-ibp" rows="7" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid #c9d0da;border-radius:8px" placeholder="Copy the letter (or the bill draft) from Claude and paste it here"></textarea>' +
+    '<button class="btn sm primary" id="ai-ibo" type="button" style="margin-top:6px">Open as a draft</button></details>');
   function paint() {
+    if (o.closed) return;
     var l = INBOX.items;
-    $('#ai-ibl', o.box).innerHTML = l.length ? '<ul class="ai-hits">' + l.map(function (x, i) {
-      return '<li style="cursor:default"><b>' + esc(x.title || (x.kind === 'letter' ? 'Letter' : 'Bill')) + '</b><br><small>' + (x.kind === 'letter' ? 'Letter' : 'Bill') + ' · ' + esc(String(x.created || '').slice(0, 10)) + '</small>' +
+    $('#ai-ibl', o.box).innerHTML = inboxNote() + (l.length ? '<ul class="ai-hits">' + l.map(function (x, i) {
+      return '<li style="cursor:default"><b>' + (x.kind === 'letter' ? '✉ ' : '🧾 ') + esc(x.title || (x.kind === 'letter' ? 'Letter' : 'Bill')) + '</b><br><small>' + (x.kind === 'letter' ? 'Letter' : 'Bill') + ' · ' + esc(String(x.created || '').slice(0, 10)) + '</small>' +
         (x.message ? '<div class="ai-said">' + esc(x.message) + '</div>' : '') +
         '<div class="ai-row" style="justify-content:flex-start;margin-top:6px"><button class="btn sm primary" data-o="' + i + '">Open as a draft</button><button class="btn sm" data-d="' + i + '">Discard</button></div></li>';
-    }).join('') + '</ul>' : '<p style="color:#666">Nothing waiting.</p>';
+    }).join('') + '</ul>' : '');
   }
+  function again() { var p = inboxCheck(true); paint(); p.then(paint); }
   $('#ai-ibl', o.box).onclick = async function (e) {
     var b = e.target.closest('button'); if (!b) return;
     var x = INBOX.items[+(b.dataset.o || b.dataset.d)]; if (!x) return;
     if (b.dataset.d != null) { if (!confirm('Discard “' + (x.title || 'this draft') + '”? It is moved to Claude Inbox › Done in your Drive.')) return; }
-    else { o.close(); if (!openInboxItem(x)) return; }
+    else { if (!openInboxItem(x)) return; o.close(); }
     try { await inboxPost({ action: 'inboxdone', fid: x.fid }); } catch (err) { toast('Could not mark it as used: ' + err.message); }
-    INBOX.items = INBOX.items.filter(function (y) { return y !== x; }); paintInbox(); if (!o.closed) paint();
+    INBOX.items = INBOX.items.filter(function (y) { return y !== x; }); paintInbox(); paint();
   };
-  paint();
+  $('#ai-ibr', o.box).onclick = again;
+  $('#ai-ibo', o.box).onclick = function () {
+    var t = $('#ai-ibp', o.box).value.trim(); if (!t) { toast('Paste the letter or the bill first'); return; }
+    var x = null;
+    if (t.charAt(0) === '{') {
+      try { x = JSON.parse(t); } catch (e) { toast('That bill draft is incomplete — copy it again from Claude'); return; }
+      if (!x || (x.kind === 'letter' ? !x.text : !(x.draft && x.draft.items))) { toast('This is not a bill or a letter from Claude'); return; }
+    } else x = { kind: 'letter', letterKind: 'general', text: t };
+    if (openInboxItem(x)) o.close();
+  };
+  again();
 }
 function openInboxItem(x) {
   if (x.kind === 'letter') {
@@ -1247,7 +1286,7 @@ function addBar() {
       '<button class="btn sm ai-go" id="ai-let" title="General letter or a letter with a bill, by voice">🎙 Auto letter</button>' +
       '<button class="btn sm" id="ai-ins" title="Standing instructions followed every time">📋 Instructions</button>' +
       '<button class="btn sm" id="ai-set" title="Gemini / Claude keys and defaults">⚙ AI</button>' +
-      '<button class="btn sm primary" id="ai-inbox" hidden title="Bills and letters Claude prepared for you in the Claude app">📥 From Claude</button>';
+      '<button class="btn sm ai-inbox-btn" id="ai-inbox" type="button" title="Bills and letters Claude prepared for you in the Claude app">📥 From Claude</button>';
     row.parentNode.insertBefore(bar, row);
     $('#ai-inv').onclick = startInvoice; $('#ai-let').onclick = startLetter;
     $('#ai-ins').onclick = openInstructions; $('#ai-set').onclick = openSettings;
@@ -1258,6 +1297,11 @@ function addBar() {
     var b = document.createElement('button'); b.className = 'btn sm ai-go'; b.id = 'ai-let2'; b.type = 'button'; b.textContent = '🎙 Auto letter';
     b.style.cssText = 'background:#1b2a41;color:#fff;border-color:#1b2a41;margin-left:6px';
     b.onclick = startLetter; lv.parentNode.insertBefore(b, lv.nextSibling);
+  }
+  if (lv && !$('#ai-inbox2')) {
+    var ib = document.createElement('button'); ib.className = 'btn ai-inbox-btn'; ib.id = 'ai-inbox2'; ib.type = 'button';
+    ib.title = 'Bills and letters Claude prepared for you in the Claude app'; ib.onclick = openInbox;
+    lv.parentNode.appendChild(ib); paintInbox();
   }
   if (lv && !$('#en-btn')) {
     var e2 = document.createElement('button'); e2.className = 'btn sm'; e2.id = 'en-btn'; e2.type = 'button'; e2.textContent = '📎 Enclose orders';

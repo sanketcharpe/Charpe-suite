@@ -5333,6 +5333,8 @@ function parseLetter(raw){
       if(RX.sal.test(t)){ out.salutation = t.replace(/[.:]$/, ","); if(!/,$/.test(out.salutation)) out.salutation += ","; state = "body"; return; }
       if(subjOpen){ out.subject += " " + t; return; }
       if(out.subject || out.ref){ state = "body"; para.push(t); return; }
+      /* several addressees, numbered 1., 2., 3. with a blank line between them (Dec 2026) */
+      if(toDone && /^1\s*[.)]/.test(out.to[0] || "") && /^(?:[2-9]|1\d)\s*[.)]\s*\S/.test(t)) toDone = false;
       if(!toDone){ out.to.push(t); head.push(t); return; }
       state = "body"; para.push(t); return;
     }
